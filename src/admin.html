@@ -4245,7 +4245,7 @@ function fuLink(id){return FU_BASE_URL+'?t='+encodeURIComponent(id);}
 // 복사되는 내용: 학원 이름과 이름이 본문에 들어간 안내 문장 + 링크 (한글은 링크 밖에 두어 문자·카톡에서 깨지지 않게)
 function fuMessage(id,name){
     const academy=(directorData&&directorData.academyName)||'';
-    return `${academy?'['+academy+'] ':''}${name?name+'님 ':''}수강 등록 안내입니다.
+    return `${name?name+'님 ':''}${academy?'['+academy+'] ':''}개강 일정과 수강 신청 안내입니다.
 ${fuLink(id)}`;
 }
 function fuTime(ms){
