@@ -358,13 +358,15 @@ function esc(s) {
 }
 
 /* ===== 병원/학원 식별자 (카카오 리다이렉트 때 쿼리가 사라지므로 sessionStorage에 보관) ===== */
-var ctx = { h: qs.get('h') || '', a: qs.get('a') || '', n: qs.get('n') || '' };
+var ctx = { h: qs.get('h') || '', a: qs.get('a') || '', n: qs.get('n') || '', s: qs.get('s') || '' };
+if (ctx.h) ssSet('vf_s', ctx.s); /* 새 QR이면 이전 학생 값이 남지 않게 함께 덮어쓴다 */
 if (ctx.h) ssSet('vf_h', ctx.h);
 if (ctx.a) ssSet('vf_a', ctx.a);
 if (ctx.n) ssSet('vf_n', ctx.n);
 ctx.h = ctx.h || ssGet('vf_h');
 ctx.a = ctx.a || ssGet('vf_a');
 ctx.n = ctx.n || ssGet('vf_n');
+ctx.s = ctx.s || ssGet('vf_s');
 if (MOCK) { ctx.h = ctx.h || 'mock-hosp'; ctx.a = ctx.a || 'mock-acad'; }
 
 /* ===== 화면 / 하단 바 / 토스트 ===== */
@@ -521,6 +523,7 @@ function mockApi(name, b) {
         mockDB.member = true; return ok({ manager: { name: b.name, position: b.position } });
       }
       if (name === 'managerJoinHospital') { mockDB.member = true; return ok({}); }
+      if (name === 'managerLinkStudent') { mockDB.member = true; return ok({ linked: true, studentName: '홍길동' }); }
       if (name === 'managerPending') return ok({ hospital: { id: ctx.h, name: '사하 늘푸른병원' }, manager: { name: '김수진', position: '수간호사' }, students: mockDB.students });
       if (name === 'managerApprove') {
         var skipped = [], done = 0;
@@ -559,6 +562,19 @@ async function route() {
   if (typeof info.registered === 'boolean') state.registered = info.registered;
   if (info.isAcademy) return show('academy');
   if (!state.registered) return enterRegister();
+  /* 학생이 보여준 QR이면 이 학생을 내 담당 학생으로 등록(이미 가입한 담당자는 입력 없이 바로 처리) */
+  if (ctx.s) {
+    loadingText('학생 등록 중…');
+    try {
+      var lk = await api('managerLinkStudent', { academyId: ctx.a, hospitalId: ctx.h, studentId: ctx.s });
+      state.info.isMember = true;
+      if (state.linkedToast !== ctx.s) { state.linkedToast = ctx.s; toast((lk.studentName || '학생') + ' 학생을 담당 학생으로 등록했어요'); }
+    } catch (e) {
+      if (e.code === 'unauthenticated') return signOutToLogin();
+      return fatal(errMsg(e));
+    }
+    return loadApproval();
+  }
   if (!info.isMember) {
     $('join-title').textContent = (info.name || '이 병원') + ' 담당자로 추가할까요?';
     $('join-msg').textContent = '';
@@ -958,6 +974,7 @@ var SKIP = {
   already_verified: '이미 인증된 건이 있어요',
   incomplete: '퇴근 기록이 없는 건은 인증할 수 없어요',
   hospital_mismatch: '다른 병원 실습 건은 인증할 수 없어요',
+  not_supervisor: '내가 담당자로 등록한 학생만 인증할 수 있어요',
   no_attendance: '출근 기록을 찾을 수 없는 건이 있어요'
 };
 var WD = ['일', '월', '화', '수', '목', '금', '토'];
