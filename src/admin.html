@@ -290,6 +290,10 @@ select.fu-in{flex:0 0 auto;min-width:0;font-weight:700;cursor:pointer;}
 .fu-badge-btn{border:none;cursor:pointer;font-family:inherit;}
 .fu-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;margin-bottom:5px;}
 .fu-check b{min-width:56px;font-size:12px;}
+.fu-pay{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;margin:6px 0 2px;}
+.fu-pay b{font-size:12px;}
+.fu-pay input{width:110px;padding:4px 8px;border:1.5px solid var(--border);border-radius:8px;font-size:12px;font-family:inherit;text-align:right;background:var(--surface);}
+.fu-pay.on input{border-color:#F59E0B;background:#FFFBEB;font-weight:700;}
 .fu-dim{color:#9CA3AF;}
 .fu-link{background:none;border:none;color:var(--muted);font-size:11px;text-decoration:underline;cursor:pointer;padding:0;}
 .fu-del{color:#B91C1C;border-color:#FCA5A5;}
@@ -4323,6 +4327,7 @@ function renderFollowups(){
   <div class="fu-seen">${f.lastSeenAt?'마지막 접속 '+fuTime(f.lastSeenAt):'아직 안 열어봄'}</div>
   ${gauge}
   ${seatOn?`<div class="fu-check">${fuSeatCell(f)}</div>`:''}
+  ${fuPayRow(f,id)}
 </div>`;
     }).join('');
 }
@@ -4358,6 +4363,20 @@ async function fuUpdate(id,extra,okMsg){
     }catch(e){showToast('저장 실패: '+e.message,'error');}
     showLoader(false);
 }
+// 학생별 본인 부담금: 비워 두면 기본 금액, 숫자를 넣으면 그 학생 안내 페이지에만 그 금액이 보인다
+function fuPayRow(f,id){
+    const on=typeof f.payAmount==='number';
+    return `<div class="fu-pay${on?' on':''}"><b>본인 부담금</b><input id="fu-pay-${id}" inputmode="numeric" maxlength="11" placeholder="기본 금액" value="${on?f.payAmount.toLocaleString('en-US'):''}" onkeydown="if(event.key==='Enter')saveFuPay('${id}')"><span>원</span><button class="fu-mini fu-mini-main" onclick="saveFuPay('${id}')">금액 저장</button>${on?`<button class="fu-mini" onclick="resetFuPay('${id}')">기본으로</button><span class="badge badge-yellow">금액 다름</span>`:''}</div>`;
+}
+function saveFuPay(id){
+    const el=document.getElementById('fu-pay-'+id);
+    if(!el)return;
+    const raw=el.value.replace(/[,\s원]/g,'');
+    if(raw===''){resetFuPay(id);return;}
+    if(!/^\d+$/.test(raw)){showToast('금액은 숫자만 입력해주세요','error');return;}
+    fuUpdate(id,{payAmount:Number(raw)},'이 학생에게 '+Number(raw).toLocaleString('en-US')+'원으로 보여줘요');
+}
+function resetFuPay(id){fuUpdate(id,{payAmount:null},'기본 금액으로 보여줘요');}
 function toggleFuCls(id){
     const f=followups.find(x=>x.id===id);
     if(!f)return;

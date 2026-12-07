@@ -1746,6 +1746,7 @@ function fuForAdmin(id, x, seatMap, now) {
         id, name: x.name || '', memo: x.memo || '', cls: fuCls(x.cls),
         cur: Number.isInteger(x.cur) ? x.cur : 1,
         docsDone: Array.isArray(x.docsDone) ? x.docsDone.map(Boolean) : [false, false, false],
+        payAmount: Number.isInteger(x.payAmount) ? x.payAmount : null,
         guideStep: Number.isInteger(x.guideStep) ? x.guideStep : 0,
         cardClaimedAt: fuMs(x.cardClaimedAt), cardConfirmedAt: fuMs(x.cardConfirmedAt), applyConfirmedAt: fuMs(x.applyConfirmedAt),
         notifiedAt: fuMs(x.notifiedAt), consentAt: fuMs(x.consentAt),
@@ -1846,6 +1847,13 @@ exports.updateFollowup = functions.https.onRequest(async (req, res) => {
         }
         if (typeof b.memo === 'string') upd.memo = fuTrim(b.memo, 100);
         if (fuCls(b.cls)) upd.cls = fuCls(b.cls);
+        // 학생별 본인 부담금: 숫자면 그 금액을 학생 안내 페이지에 보여주고, null이면 기본 금액
+        if (b.payAmount === null) upd.payAmount = null;
+        else if (b.payAmount !== undefined) {
+            const n = Number(b.payAmount);
+            if (!Number.isInteger(n) || n < 0 || n > 10000000) { res.json({ status: 'error', message: '금액은 0원부터 1,000만원까지 숫자로 입력해주세요.' }); return; }
+            upd.payAmount = n;
+        }
         if (typeof b.cardConfirmed === 'boolean') upd.cardConfirmedAt = b.cardConfirmed ? ts : null;
         if (typeof b.applyConfirmed === 'boolean') upd.applyConfirmedAt = b.applyConfirmed ? ts : null;
         if (b.helpSeen === true) upd.helpSeenAt = ts;
@@ -1918,6 +1926,7 @@ exports.getFollowup = functions.https.onRequest(async (req, res) => {
         const seatSnap = x.seatId ? await fuSeatRef(fuScope(x), x.seatId).get() : null;
         res.json({
             status: 'success', name: x.name || '', cls: fuCls(x.cls),
+            payAmount: Number.isInteger(x.payAmount) ? x.payAmount : null,
             cur: Number.isInteger(x.cur) ? x.cur : 1,
             docsDone: Array.isArray(x.docsDone) ? x.docsDone.map(Boolean) : [false, false, false],
             cardClaimed: !!x.cardClaimedAt, cardConfirmed: !!x.cardConfirmedAt, applyConfirmed: !!x.applyConfirmedAt,
