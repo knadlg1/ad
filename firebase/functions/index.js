@@ -1701,7 +1701,13 @@ exports.generateCertificatePdf = functions
 // ── 예비 수강생(후속관리) ──────────────────────────────────────────────────────
 // followups/{token}, followupSeats/{scope}_{seat} — 서버 전용 컬렉션(firestore.rules에 없어 클라이언트 직접 접근은 전부 차단된다).
 // 원장 화면은 원장 인증(directorCall)으로, 학생 안내 페이지는 token(추측 불가 24자, 1인 전용 링크)으로만 읽고 쓴다.
-const FU_TOKEN_RE = /^[A-Za-z0-9_-]{20,64}$/;
+const FU_TOKEN_RE = /^(?:[A-Za-z0-9_-]{20,64}|[a-z]{3}[0-9]{3})$/; // 예전 긴 코드 또는 새 짧은 코드(영문 소문자 3 + 숫자 3)
+function fuShortCode() {
+    let s = '';
+    for (let i = 0; i < 3; i++) s += String.fromCharCode(97 + crypto.randomInt(26));
+    for (let i = 0; i < 3; i++) s += String(crypto.randomInt(10));
+    return s;
+}
 const FU_MAX_CUR = 5;      // 학생 페이지 진행 단계: 상담 완료·카드 준비·수강신청·서류준비·결제 및 등록
 const FU_DOC_COUNT = 3;    // 서류 3종(체크했는지 여부만 저장)
 const FU_SEAT_RE = /^[A-J](?:[1-9]|1[0-2])$/;      // 교실 자리 번호 (예: A1 ~ J12)
@@ -1778,13 +1784,20 @@ exports.createFollowup = functions.https.onRequest(async (req, res) => {
         if (!call) return;
         const name = fuTrim(call.body.name, 30);
         if (!name) { res.json({ status: 'error', message: '이름을 입력해주세요.' }); return; }
-        const id = crypto.randomBytes(18).toString('base64url');
-        await db.doc('followups/' + id).set({
+        const doc = {
             directorId: call.id, academyId: call.data.academyId || '',
             name, memo: fuTrim(call.body.memo, 100), cls: fuCls(call.body.cls) || 'day',
             cur: 1, docsDone: [false, false, false], guideStep: 0,
             createdAt: admin.firestore.FieldValue.serverTimestamp(),
-        });
+        };
+        // 짧은 코드는 겹칠 수 있어, 이미 있는 코드면 create()가 실패하므로 다시 뽑는다
+        let id = '';
+        for (let i = 0; i < 12 && !id; i++) {
+            const c = fuShortCode();
+            try { await db.doc('followups/' + c).create(doc); id = c; }
+            catch (e) { if (e && (e.code === 6 || /ALREADY_EXISTS/.test(String(e.message || e)))) continue; throw e; }
+        }
+        if (!id) throw new Error('링크 코드를 만들지 못했어요. 다시 시도해주세요.');
         res.json({ status: 'success', id });
     } catch (e) {
         console.error('createFollowup error:', e);
